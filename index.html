@@ -185,12 +185,14 @@ code{font-size:12px;word-break:break-all;background:#64748b22;padding:2px 6px;bo
       </div>
       <div class="card hide" id="tgBox">
         <h2>Connect Telegram</h2>
-        <p class="muted" style="margin-top:0">1. Telegram mein <b>@BotFather</b> kholein → <b>/newbot</b> → naam dein → jo token mile wo copy karein.<br>2. Apne channel ki settings → <b>Administrators</b> → apna bot admin bana dein (Post messages on).<br>3. Neeche token aur channel ka username daal kar Connect dabayein.</p>
+        <p class="muted" style="margin-top:0">1. In Telegram open <b>@BotFather</b> → <b>/newbot</b> → give it a name → copy the token it gives you.<br>2. Open your channel settings → <b>Administrators</b> → make your bot an admin (Post messages on).<br>3. Paste the token and your channel username below and press Connect.</p>
         <input id="tgToken" placeholder="Bot token (123456:ABC...)" autocomplete="off" style="margin-bottom:8px">
         <input id="tgChat" placeholder="Channel username, e.g. @mychannel" autocomplete="off" style="margin-bottom:8px">
         <button class="btn" id="tgSave" style="width:100%">Connect Telegram</button>
       </div>
+      <div class="card hide" id="okBox"></div>
       <div class="card"><h2>Connected</h2><div id="accList" class="muted">Loading…</div></div>
+      <div class="card hide" id="insBox"></div>
     </div>
 
     <!-- HISTORY -->
@@ -284,8 +286,9 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
 async function loadConns(){
   const { data, error } = await sb.rpc("my_connections");
   conns = data || [];
-  $("accList").innerHTML = conns.length ? conns.map(c=>`<div class="acc"><label><span class="dot" style="background:${COLORS[c.platform]}"></span><span class="n"><b>${esc(c.platform)}</b> · ${esc(c.account_name)}</span></label><button class="btn ghost sm" data-rm="${c.id}">Remove</button></div>`).join("") : "No account connected yet.";
+  $("accList").innerHTML = conns.length ? conns.map(c=>`<div class="acc"><label><span class="dot" style="background:${COLORS[c.platform]}"></span><span class="n"><b>${esc(c.platform)}</b> · ${esc(c.account_name)}</span></label>${c.platform==="facebook"||c.platform==="instagram"?`<button class="btn sm" data-ins="${c.id}">View ${c.platform==="facebook"?"Page":"profile"}</button>`:""}<button class="btn ghost sm" data-rm="${c.id}">Remove</button></div>`).join("") : "No account connected yet.";
   document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{ if(!confirm("Remove this account?"))return; await sb.rpc("remove_connection",{cid:b.dataset.rm}); loadConns(); });
+  document.querySelectorAll("[data-ins]").forEach(b=>b.onclick=()=>showInsights(b.dataset.ins));
   $("noAcc").classList.toggle("hide", conns.length>0);
   $("pickList").innerHTML = conns.map(c=>`<div class="acc pk"><label><input type="checkbox" checked value="${c.id}"><span class="dot" style="background:${COLORS[c.platform]}"></span><span class="n"><b>${esc(c.platform)}</b> · ${esc(c.account_name)}</span></label><div class="anote" data-pl="${c.platform}"></div></div>`).join("");
   drawGuide();
@@ -346,9 +349,34 @@ $("tgSave").onclick = async () => {
   }catch(e){ toast("❌ "+e.message); }
   b.disabled = false; b.textContent = "Connect Telegram";
 };
+// ---------- PAGE / PROFILE VIEW (followers, recent posts, likes, comments) ----------
+async function showInsights(id){
+  const box = $("insBox"); box.classList.remove("hide"); box.innerHTML = "<h2>Loading…</h2>";
+  box.scrollIntoView({behavior:"smooth"});
+  try{
+    const { data:{ session } } = await sb.auth.getSession();
+    const r = await fetch(`${SB_URL}/functions/v1/insights`, { method:"POST",
+      headers:{ "Content-Type":"application/json", Authorization:`Bearer ${session.access_token}`, apikey:SB_KEY },
+      body: JSON.stringify({ connection_id:id }) }).then(r=>r.json());
+    if(!r.ok){ box.innerHTML = `<div class="status bad">❌ ${esc(r.error)}</div>`; return; }
+    const fb = r.platform==="facebook";
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:12px">${r.picture?`<img src="${esc(r.picture)}" style="width:56px;height:56px;border-radius:50%;object-fit:cover">`:""}
+      <div><h2 style="margin:0">${esc(r.name)}</h2><span class="muted">${fb?"Facebook Page":"Instagram account"} · <a href="${esc(r.link)}" target="_blank">Open</a></span></div></div>
+      <div style="display:flex;gap:10px;margin:12px 0">
+        <div class="acc" style="flex:1;flex-direction:column"><b style="font-size:20px">${(r.followers??0).toLocaleString()}</b><span class="muted">Followers</span></div>
+        <div class="acc" style="flex:1;flex-direction:column"><b style="font-size:20px">${(fb?r.likes:r.count)??0}</b><span class="muted">${fb?"Page likes":"Posts"}</span></div></div>
+      <h3 style="margin:8px 0">Recent posts</h3>
+      ${(r.posts||[]).length ? r.posts.map(p=>`<div class="acc" style="align-items:flex-start">${p.image?`<img src="${esc(p.image)}" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`:""}
+        <div style="flex:1;min-width:0"><div style="white-space:pre-wrap;word-break:break-word">${esc(p.text.slice(0,200))||"<span class='muted'>(no caption)</span>"}</div>
+        <span class="muted">${new Date(p.time).toLocaleString()} · 👍 ${p.likes} · 💬 ${p.comments} · <a href="${esc(p.link)}" target="_blank">View</a></span></div></div>`).join("")
+        : `<p class="muted">${esc(r.posts_error||"No posts yet.")}</p>`}`;
+  }catch(e){ box.innerHTML = `<div class="status bad">❌ ${esc(e.message)}</div>`; }
+}
 function handleReturn(){
   const p = new URLSearchParams(location.search);
   if(p.get("connected")) toast(`✅ ${p.get("connected")} connected`);
+  if(p.get("names")){ document.querySelector('#tabs button[data-t="accounts"]')?.click(); const b=$("okBox"); b.classList.remove("hide");
+    b.innerHTML = `<div class="status ok">✅ Facebook login successful — ${esc(p.get("count"))} account(s) connected:</div>` + p.get("names").split("|").map(n=>`<div class="acc">${esc(n)}</div>`).join(""); }
   if(p.get("error")) toast(`❌ ${p.get("error")}`);
   if(p.get("connected")||p.get("error")) history.replaceState({}, "", location.pathname);
 }
@@ -516,7 +544,8 @@ $("postBtn").onclick = async () => {
         const res = await fetch(`${SB_URL}/functions/v1/publish`, { method:"POST",
           headers:{ "Content-Type":"application/json", Authorization:`Bearer ${session.access_token}`, apikey:SB_KEY },
           body: JSON.stringify({ post_id:postId, connection_id:id, caption, media, tt: c.platform==="tiktok" ? tt : undefined }) }).then(r=>r.json());
-        if(res.ok){ el.className="status ok"; el.textContent = `✅ ${c.platform} · ${c.account_name} — ${res.skipped || (res.privacy==="SELF_ONLY"?"posted (private)":"posted")}`; }
+        if(res.ok){ el.className="status ok"; el.textContent = `✅ ${c.platform} · ${c.account_name} — ${res.skipped || (res.privacy==="SELF_ONLY"?"posted (private)":"posted")}`;
+          if(c.platform==="facebook" && res.ids?.[0]){ const a=document.createElement("a"); a.href=`https://www.facebook.com/${res.ids[0]}`; a.target="_blank"; a.textContent=" · View post"; el.appendChild(a); } }
         else { el.className="status bad"; el.textContent = `❌ ${c.platform} · ${c.account_name} — ${res.error}`; }
       }catch(e){ el.className="status bad"; el.textContent = `❌ ${c.platform} — ${e.message}`; }
     }));
