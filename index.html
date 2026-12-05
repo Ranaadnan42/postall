@@ -220,7 +220,9 @@ code{font-size:12px;word-break:break-all;background:#64748b22;padding:2px 6px;bo
 <div id="toast" class="toast hide"></div>
 
 <script>
-const SB_URL = "https://fchitemkdutfjvfzybhq.supabase.co";
+// supabase.co is blocked on some networks (e.g. Pakistan) – the app talks to it through our own proxy
+const SB_DIRECT = "https://fchitemkdutfjvfzybhq.supabase.co";
+const SB_URL = "https://postall-proxy.vercel.app";
 const SB_KEY = "sb_publishable_D8XiYGxRQom9bQ7QTGJGNw_pb3CvQuJ";
 const SUPPORT_WHATSAPP = "923075267349";
 const sb = supabase.createClient(SB_URL, SB_KEY);
@@ -506,7 +508,7 @@ $("postBtn").onclick = async () => {
       if(m.type==="video" && m.file.size > BIG){ big.push(m); continue; }
       const ext = (m.file.name.split(".").pop()||"bin").toLowerCase();
       const path = `${me.id}/${postId}/${i}.${ext}`;
-      const pub = p => sb.storage.from("media").getPublicUrl(p).data.publicUrl;
+      const pub = p => sb.storage.from("media").getPublicUrl(p).data.publicUrl.replace(SB_URL, SB_DIRECT);
       if(m.file.size <= 45*1024*1024){
         $("results").innerHTML = `<div class="status wait">Uploading file ${i+1}/${picked.length}…</div>`;
         const up = await sb.storage.from("media").upload(path, m.file, { contentType:m.file.type, upsert:true });
@@ -520,7 +522,7 @@ $("postBtn").onclick = async () => {
         await Promise.all([0,1,2].map(async () => { while(next < n){ const k = next++;
           const up = await retry(async()=>{ const r = await sb.storage.from("media").upload(`${path}.p${k}`, m.file.slice(k*PART,(k+1)*PART), { contentType:"application/octet-stream", upsert:true }); if(r.error) throw new Error(r.error.message); return r; });
           done++; show(); } }));
-        const url = `${SB_URL}/functions/v1/media?p=${encodeURIComponent(path)}&n=${n}&s=${m.file.size}&t=${encodeURIComponent(m.file.type||"video/mp4")}`;
+        const url = `${SB_DIRECT}/functions/v1/media?p=${encodeURIComponent(path)}&n=${n}&s=${m.file.size}&t=${encodeURIComponent(m.file.type||"video/mp4")}`;
         media.push({ url, type:m.type, size:m.file.size, parts:n, base: pub(path) });
       }
     }

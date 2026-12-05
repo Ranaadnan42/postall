@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PostAll – connecting Facebook</title><meta name="robots" content="noindex">
+<style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;color:#333}</style>
+</head><body><p>Connecting your Facebook Page to PostAll…</p>
+<script>
+// Facebook sends the user back here (our verified domain); pass the code on to the PostAll server.
+location.replace("https://postall-proxy.vercel.app/functions/v1/connect/facebook" + location.search);
+</script></body></html>
